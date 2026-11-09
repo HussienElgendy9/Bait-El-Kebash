@@ -76,7 +76,7 @@ class OrderController extends Controller
         $order->update([
             'status' => $validated['status'],
         ]);
-
+        // $order->load(['user', 'orderItems.product']);
         return response()->json([
             'message' => 'Order status updated successfully.',
             'order' => new OrderResource($order),

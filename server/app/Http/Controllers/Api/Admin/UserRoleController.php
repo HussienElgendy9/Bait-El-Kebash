@@ -16,7 +16,7 @@ class UserRoleController extends Controller
         if($validated['role'] === $user->role){
             return response()->json([
                 'message' => 'User already has the specified role.',
-            ], 400);
+            ], 422);
         }
         if ($user->isSuperAdmin()) {
             return response()->json([

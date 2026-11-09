@@ -140,4 +140,15 @@ class AdminTest extends TestCase
         $this->assertSame('admin', $customer->fresh()->role);
         $this->assertSame('super_admin', $superAdmin->fresh()->role);
     }
+    public function test_setting_the_same_role_again_returns_422(): void
+    {
+        Sanctum::actingAs(User::factory()->superAdmin()->create());
+        $admin = User::factory()->admin()->create();
+
+        $this->patchJson("/api/admin/users/{$admin->id}/role", ['role' => 'admin'])
+            ->assertUnprocessable()
+            ->assertJsonPath('message', 'User already has the specified role.');
+
+        $this->assertSame('admin', $admin->fresh()->role);
+    }
 }

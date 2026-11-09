@@ -75,7 +75,25 @@ class OrderTest extends TestCase
         $this->assertSame(0, Order::count());
     }
 
-    public function test_customer_sees_only_their_own_orders(): void
+    public function test_order_accepts_50_items_but_not_51(): void
+        {
+            Notification::fake();
+            Sanctum::actingAs(User::factory()->create());
+
+            $items = collect(range(1, 51))
+                ->map(fn ($i) => ['product_id' => $this->product(['name' => "منتج $i"])->id, 'quantity' => 1]);
+
+            $this->placeOrder($items->all())
+                ->assertUnprocessable()
+                ->assertJsonValidationErrors('items');
+            $this->assertSame(0, Order::count());
+
+            // exactly 50 is still allowed, and all 50 rows are bulk-inserted
+            $this->placeOrder($items->take(50)->all())->assertCreated();
+            $this->assertSame(50, Order::first()->orderItems()->count());
+        }
+    
+        public function test_customer_sees_only_their_own_orders(): void
     {
         $other = User::factory()->create();
         Sanctum::actingAs($other);

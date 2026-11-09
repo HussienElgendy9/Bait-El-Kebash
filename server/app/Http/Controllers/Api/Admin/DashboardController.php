@@ -5,10 +5,10 @@ namespace App\Http\Controllers\Api\Admin;
 use App\Http\Controllers\Controller;
 use App\Models\User;
 use App\Models\Order;
-use App\Models\OrderItem;
+// use App\Models\OrderItem;
 use App\Models\Product;
 use App\Models\Category;
-use Carbon\Carbon;
+// use Carbon\Carbon;
 // use Illuminate\Http\Request;
 
 class DashboardController extends Controller
@@ -17,44 +17,59 @@ class DashboardController extends Controller
 
 
         $usersCount=User::count();
-        $ordersCount=Order::count();
+        // $ordersCount=Order::count();
         $productsCount=Product::count();
         $categoriesCount=Category::count();
 
-        $pendingOrders = Order::where('status','pending')
-        ->count();
-        $processingOrders = Order::where('status','processing')
-        ->count();
-        $completedOrders = Order::where('status','completed')
-        ->count();
-        $cancelledOrders = Order::where('status','cancelled')
-        ->count();
+        $ordersCount = Order::pluck('status')->countBy();
+
+        // $pendingOrders = Order::where('status','pending')
+        // ->count();
+        // $processingOrders = Order::where('status','processing')
+        // ->count();
+        // $completedOrders = Order::where('status','completed')
+        // ->count();
+        // $cancelledOrders = Order::where('status','cancelled')
+        // ->count();
 
         $salesLabels = [];
         $salesData = [];
+        $start = now()->startOfMonth()->subMonths(5);
+        $orders = Order::where('status', 'completed')
+            ->where('created_at', '>=', $start)
+            ->get(['created_at', 'total_price']);
 
+        $salesByMonth = $orders
+            ->groupBy(fn ($order) => $order->created_at->format('Y-m'))
+            ->map(fn ($group) => $group->sum('total_price'));
         for ($i = 5; $i >= 0; $i--) {
+            $date = now()->startOfMonth()->subMonths($i);
 
-            $date = Carbon::now()->subMonths($i);
-
-            // Month name
             $salesLabels[] = $date->format('M');
-
-            // Total sales for this month
-            // $salesData[] = OrderItem::whereHas('order', function ($query) use ($date) {
-
-            //         $query->where('status','completed')
-            //             ->whereYear('created_at', $date->year)
-            //             ->whereMonth('created_at', $date->month);
-
-            //     })->sum('price_snapshot');
-            $salesData[] = Order::where('status', 'completed')
-                ->whereYear('created_at', $date->year)
-                ->whereMonth('created_at', $date->month)
-                ->sum('total_price');
-
-
+            $salesData[]   = (float) $salesByMonth->get($date->format('Y-m'), 0);
         }
+        // for ($i = 5; $i >= 0; $i--) {
+
+        //     $date = Carbon::now()->subMonths($i);
+
+        //     // Month name
+        //     $salesLabels[] = $date->format('M');
+
+        //     // Total sales for this month
+        //     // $salesData[] = OrderItem::whereHas('order', function ($query) use ($date) {
+
+        //     //         $query->where('status','completed')
+        //     //             ->whereYear('created_at', $date->year)
+        //     //             ->whereMonth('created_at', $date->month);
+
+        //     //     })->sum('price_snapshot');
+        //     $salesData[] = Order::where('status', 'completed')
+        //         ->whereYear('created_at', $date->year)
+        //         ->whereMonth('created_at', $date->month)
+        //         ->sum('total_price');
+
+
+        // }
 
         $categoriesData = Category::withCount('products')
             ->orderByDesc('products_count')
@@ -69,15 +84,15 @@ class DashboardController extends Controller
         return response()->json([
             // 'categories' => $categories, 
             'usersCount'=>$usersCount,
-            'ordersCount'=>$ordersCount,
+            'ordersCount'=>$ordersCount->sum(),
             'productsCount'=>$productsCount,
             'categoriesCount'=>$categoriesCount,
             'salesLabels'=>$salesLabels,
             'salesData'=>$salesData,
-            'pendingOrders'=>$pendingOrders,
-            'processingOrders'=>$processingOrders,
-            'completedOrders'=>$completedOrders,
-            'cancelledOrders'=>$cancelledOrders,
+            'pendingOrders'=>$ordersCount->get('pending', 0),
+            'processingOrders'=>$ordersCount->get('processing', 0),
+            'completedOrders'=>$ordersCount->get('completed', 0),
+            'cancelledOrders'=>$ordersCount->get('cancelled', 0),
             'categoryLabels'=>$categoryLabels,
             'categoryData'=>$categoryData
         ]);

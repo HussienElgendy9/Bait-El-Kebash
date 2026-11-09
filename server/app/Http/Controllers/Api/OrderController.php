@@ -10,6 +10,7 @@ use App\Http\Resources\OrderResource;
 use Illuminate\Support\Facades\DB;
 use App\Models\User;
 use App\Notifications\NewOrderNotification;
+use App\Models\OrderItem;
 use Illuminate\Validation\Rule;
 
 class OrderController extends Controller
@@ -29,7 +30,7 @@ class OrderController extends Controller
     }
     public function store(Request $request){
         $validated = $request->validate([
-            'items' => ['required','array','min:1'],
+            'items' => ['required','array','min:1', 'max:50'],
             'items.*.product_id' => ['required', 'integer', 'distinct', Rule::exists('products', 'id')->where('is_available', true),],
             'items.*.quantity'=>['required','integer','min:1','max:100'],
             'address' => ['sometimes', 'nullable', 'string', 'max:1000'],
@@ -50,6 +51,25 @@ class OrderController extends Controller
 
                 $products = Product::findMany($ids)->keyBy('id');
                 
+                // foreach ($validated['items'] as $item) {
+
+                //     // $product = Product::findOrFail($item['product_id']);
+                //     $product = $products[$item['product_id']];
+
+                //     $quantity = $item['quantity'];
+                //     $unitPrice = $product->unit_price;
+                //     $priceSnapshot = $unitPrice * $quantity;
+                //     $total += $priceSnapshot;
+
+                //     $order->orderItems()->create([
+                //         'product_id' => $product->id,
+                //         'unit_price' => $unitPrice,
+                //         'quantity' => $quantity,
+                //         'price_snapshot' => $priceSnapshot,
+                //     ]);
+                // }
+                $rows = [];
+                $created_updated_at= now();
                 foreach ($validated['items'] as $item) {
 
                     // $product = Product::findOrFail($item['product_id']);
@@ -60,14 +80,17 @@ class OrderController extends Controller
                     $priceSnapshot = $unitPrice * $quantity;
                     $total += $priceSnapshot;
 
-                    $order->orderItems()->create([
-                        'product_id' => $product->id,
-                        'unit_price' => $unitPrice,
-                        'quantity' => $quantity,
+                    $rows[] = [                              // ← just collect, no query
+                        'order_id'       => $order->id,
+                        'product_id'     => $product->id,
+                        'unit_price'     => $unitPrice,
+                        'quantity'       => $quantity,
                         'price_snapshot' => $priceSnapshot,
-                    ]);
+                        'created_at'     => $created_updated_at,
+                        'updated_at'     => $created_updated_at,
+                    ];
                 }
-
+                OrderItem::insert($rows);
                 $order->update(['total_price' => $total]);
 
                 return $order;
