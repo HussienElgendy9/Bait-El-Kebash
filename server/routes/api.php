@@ -12,6 +12,8 @@ use App\Http\Controllers\Api\Admin\CustomerController;
 use App\Http\Controllers\Api\Admin\AdminUserController;
 use App\Http\Controllers\Api\Admin\UserRoleController;
 use App\Http\Controllers\Api\Admin\SiteContentController;
+use App\Http\Controllers\Api\LegalDocumentController;
+use App\Http\Controllers\Api\Admin\LegalDocumentController as AdminLegalDocumentController;
 use Illuminate\Support\Facades\Route;
 
 Route::post('/register', [AuthController::class, 'register'])->middleware('throttle:6,1');
@@ -24,6 +26,8 @@ Route::get('/products/{product}', [ProductController::class, 'show']);
 
 Route::get('/categories', [CategoryController::class, 'index']);
 Route::get('/categories/{category}', [CategoryController::class, 'show']);
+
+Route::get('/legal-documents/{slug}', [LegalDocumentController::class, 'show']);
 
 Route::middleware('auth:sanctum')->group(function () {
     Route::get('/user', [AuthController::class, 'user']);
@@ -65,7 +69,7 @@ Route::middleware(['auth:sanctum', 'admin'])
 
             Route::get('/customers', [CustomerController::class, 'index']);
             Route::get('/customers/{customer}', [CustomerController::class, 'show']);
-            
+
             Route::get('/admins', [AdminUserController::class, 'index']);
             Route::get('/admins/{admin}', [AdminUserController::class, 'show']);
             
@@ -74,5 +78,15 @@ Route::middleware(['auth:sanctum', 'admin'])
                 
                 Route::post('/site-settings', [SiteContentController::class, 'updateSettings']);
                 Route::post('/hero', [SiteContentController::class, 'updateHero']);
+
+                Route::get('/legal-documents', [AdminLegalDocumentController::class, 'index']);
+                Route::get('/legal-documents/{legalDocument}', [AdminLegalDocumentController::class, 'show']);
+                Route::post('/legal-documents/{legalDocument}/versions', [AdminLegalDocumentController::class, 'storeVersion']);
+                Route::post('/legal-document-versions/{version}/publish', [AdminLegalDocumentController::class, 'publishVersion']);
+                Route::patch('/legal-document-versions/{version}', [
+                    AdminLegalDocumentController::class,
+                    'updateVersion',
+                ]);
+
             });
         });

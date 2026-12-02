@@ -24,7 +24,11 @@ class User extends Authenticatable
         'password',
         'role',
         'phone_number',
-        'address'
+        'address',
+        'terms_accepted_version_id',
+        'terms_accepted_at',
+        'cancellation_policy_accepted_version_id',
+        'cancellation_policy_accepted_at',
     ];
 
     /**

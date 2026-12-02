@@ -20,6 +20,8 @@ class Order extends Model
         'payment_submitted_at',
         'payment_verified_at',
         'payment_verified_by',
+        'cancellation_policy_version_id',
+        'cancellation_policy_accepted_at',
     ];
     public function orderItems(){
         return $this->hasMany(OrderItem::class);

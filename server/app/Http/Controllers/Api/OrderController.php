@@ -11,6 +11,8 @@ use App\Models\User;
 use App\Notifications\NewOrderNotification;
 use App\Models\OrderItem;
 use Illuminate\Validation\Rule;
+use App\Models\LegalDocument;
+
 use Illuminate\Validation\ValidationException;
 
 class OrderController extends Controller
@@ -36,8 +38,25 @@ class OrderController extends Controller
             'address' => ['sometimes', 'nullable', 'string', 'max:1000'],
             'notes' => ['sometimes', 'nullable', 'string', 'max:1000'],
             'payment_method' => ['required', Rule::in(['vodafone_cash', 'instapay'])],
+
+            'accept_cancellation_policy' => ['required', 'accepted'],
+            'cancellation_policy_version' => ['required', 'integer', 'min:1'],
+
         ]);
-        $order = DB::transaction(function () use ($validated, $request) {
+
+        $cancellationVersion = LegalDocument::where('slug', 'cancellation-refunds')
+            ->firstOrFail()
+            ->versions()
+            ->whereNotNull('published_at')
+            ->orderByDesc('version')
+            ->firstOrFail();
+
+        if ((int) $validated['cancellation_policy_version'] !== $cancellationVersion->version) {
+            return response()->json([
+                'message' => 'The cancellation policy has changed. Please review and accept the latest version.',
+            ], 409);
+        }
+        $order = DB::transaction(function () use ($validated, $request, $cancellationVersion) {
                 $total ='0.00';
 
                 $order = Order::create([
@@ -50,7 +69,11 @@ class OrderController extends Controller
                     'notes' =>$validated['notes'] ?? null,
                     'payment_method' => $validated['payment_method'],
                     'payment_status' => 'unpaid',
-                ]);
+
+                    'cancellation_policy_version_id' => $cancellationVersion->id,
+                    'cancellation_policy_accepted_at' => now(),
+
+                    ]);
                 
                 // $ids = collect($validated['items'])->pluck('product_id');
 

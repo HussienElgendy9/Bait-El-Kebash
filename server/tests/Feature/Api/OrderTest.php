@@ -11,10 +11,28 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Notification;
 use Laravel\Sanctum\Sanctum;
 use Tests\TestCase;
+use Tests\Feature\Api\Concerns\CreatesPublishedLegalDocuments;
 
 class OrderTest extends TestCase
 {
     use RefreshDatabase;
+    use CreatesPublishedLegalDocuments;
+
+    private int $cancellationVersionNumber;
+
+    private int $cancellationVersionId;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+
+        $cancellationVersion = $this->createPublishedLegalVersion(
+            'cancellation-refunds',
+            'Cancellation & Refund Policy',
+        );
+        $this->cancellationVersionNumber = $cancellationVersion->version;
+        $this->cancellationVersionId = $cancellationVersion->id;
+    }
 
     private function product(array $attributes = []): Product
     {
@@ -26,12 +44,14 @@ class OrderTest extends TestCase
         ]);
     }
 
-    private function placeOrder(array $items, string $paymentMethod = 'instapay')
+    private function placeOrder(array $items, string $paymentMethod = 'instapay', array $overrides = [])
     {
-        return $this->postJson('/api/orders', [
+        return $this->postJson('/api/orders', array_merge([
             'items' => $items,
             'payment_method' => $paymentMethod,
-        ]);
+            'accept_cancellation_policy' => true,
+            'cancellation_policy_version' => $this->cancellationVersionNumber,
+        ], $overrides));
     }
 
     public function test_order_uses_server_prices_and_snapshots_the_address(): void
@@ -52,6 +72,11 @@ class OrderTest extends TestCase
         $this->assertSame('pending', $response->json('order.status'));
         $this->assertSame('instapay', $response->json('order.payment_method'));
         $this->assertSame('unpaid', $response->json('order.payment_status'));
+        $this->assertDatabaseHas('orders', [
+            'id' => $response->json('order.id'),
+            'cancellation_policy_version_id' => $this->cancellationVersionId,
+        ]);
+        $this->assertNotNull(Order::findOrFail($response->json('order.id'))->cancellation_policy_accepted_at);
         Notification::assertSentTo($admin, NewOrderNotification::class);
 
         // Later profile and price changes must not rewrite the order.
@@ -60,6 +85,35 @@ class OrderTest extends TestCase
         $order = Order::with('orderItems')->first();
         $this->assertSame($response->json('order.address'), $order->address);
         $this->assertEquals(2500, $order->orderItems->sum('price_snapshot'));
+    }
+
+    public function test_order_requires_cancellation_policy_acceptance(): void
+    {
+        Sanctum::actingAs(User::factory()->create());
+        $product = $this->product();
+
+        $this->postJson('/api/orders', [
+            'items' => [['product_id' => $product->id, 'quantity' => 1]],
+            'payment_method' => 'instapay',
+            'accept_cancellation_policy' => false,
+            'cancellation_policy_version' => $this->cancellationVersionNumber,
+        ])->assertJsonValidationErrors('accept_cancellation_policy');
+
+        $this->assertSame(0, Order::count());
+    }
+
+    public function test_order_rejects_an_outdated_cancellation_policy_version(): void
+    {
+        Sanctum::actingAs(User::factory()->create());
+        $product = $this->product();
+
+        $this->placeOrder(
+            [['product_id' => $product->id, 'quantity' => 1]],
+            'instapay',
+            ['cancellation_policy_version' => $this->cancellationVersionNumber + 1],
+        )->assertStatus(409);
+
+        $this->assertSame(0, Order::count());
     }
 
     public function test_order_rejects_bad_items(): void
@@ -99,12 +153,14 @@ class OrderTest extends TestCase
         Sanctum::actingAs(User::factory()->create());
         $product = $this->product();
 
-        $response = $this->postJson('/api/orders', [
-            'items' => [['product_id' => $product->id, 'quantity' => 1]],
-            'payment_method' => 'instapay',
+        $response = $this->placeOrder(
+            [['product_id' => $product->id, 'quantity' => 1]],
+            'instapay',
+            [
             'payment_status' => 'paid',
             'payment_reference' => 'FORGED-REFERENCE',
-        ])
+            ],
+        )
             ->assertCreated()
             ->assertJsonPath('order.payment_status', 'unpaid')
             ->assertJsonPath('order.payment_reference', null);

@@ -9,6 +9,7 @@ use Illuminate\Support\Facades\Hash;
 use Illuminate\Validation\ValidationException;
 use Illuminate\Validation\Rules;
 use Illuminate\Support\Facades\Auth;
+use App\Models\LegalDocument;
 // use App\Models\PhoneVerification;
 use App\Http\Resources\UserResource;
 
@@ -22,8 +23,35 @@ class AuthController extends Controller
             'password' => ['required', 'confirmed', Rules\Password::defaults()],
             'phone_number'=> ['required','unique:users,phone_number','regex:/^01[0125][0-9]{8}$/'],
             'address' => ['required','string','max:1000'],
+
+            'accept_terms' => ['required', 'accepted'],
+            'accept_cancellation_policy' => ['required', 'accepted'],
+            'terms_version' => ['required', 'integer', 'min:1'],
+            'cancellation_policy_version' => ['required', 'integer', 'min:1'],
+
+
         ]);
 
+       $termsVersion = LegalDocument::where('slug', 'terms')
+            ->firstOrFail()
+            ->versions()
+            ->whereNotNull('published_at')
+            ->orderByDesc('version')
+            ->firstOrFail();
+
+        $cancellationVersion = LegalDocument::where('slug', 'cancellation-refunds')
+            ->firstOrFail()
+            ->versions()
+            ->whereNotNull('published_at')
+            ->orderByDesc('version')
+            ->firstOrFail();
+
+            if ((int) $request->terms_version !== $termsVersion->version
+                || (int) $request->cancellation_policy_version !== $cancellationVersion->version) {
+                return response()->json([
+                    'message' => 'The policies have changed. Please review and accept the latest versions.',
+                ], 409);
+            }
         $user = User::create([
             'name' => $request->name,
             'email' => $request->email,
@@ -31,6 +59,10 @@ class AuthController extends Controller
             'phone_number'=>$request->phone_number,
             'address'=>$request->address,
             'role'=>'customer',
+            'terms_accepted_version_id' => $termsVersion->id,
+            'terms_accepted_at' => now(),
+            'cancellation_policy_accepted_version_id' => $cancellationVersion->id,
+            'cancellation_policy_accepted_at' => now(),
         ]);
 
         Auth::login($user);

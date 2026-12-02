@@ -6,10 +6,20 @@ use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Laravel\Sanctum\Sanctum;
 use Tests\TestCase;
+use Tests\Feature\Api\Concerns\CreatesPublishedLegalDocuments;
 
 class AuthTest extends TestCase
 {
     use RefreshDatabase;
+    use CreatesPublishedLegalDocuments;
+
+    private int $termsVersionNumber;
+
+    private int $termsVersionId;
+
+    private int $cancellationVersionNumber;
+
+    private int $cancellationVersionId;
 
     protected function setUp(): void
     {
@@ -18,34 +28,80 @@ class AuthTest extends TestCase
         // Login uses the session, which Sanctum only starts for requests from a known frontend.
         config(['sanctum.stateful' => ['localhost']]);
         $this->withHeader('Referer', 'http://localhost');
+
+        $termsVersion = $this->createPublishedLegalVersion('terms', 'Terms of Service');
+        $cancellationVersion = $this->createPublishedLegalVersion(
+            'cancellation-refunds',
+            'Cancellation & Refund Policy',
+        );
+
+        $this->termsVersionNumber = $termsVersion->version;
+        $this->termsVersionId = $termsVersion->id;
+        $this->cancellationVersionNumber = $cancellationVersion->version;
+        $this->cancellationVersionId = $cancellationVersion->id;
     }
 
-    public function test_register_creates_a_logged_in_customer(): void
+    private function registrationPayload(array $overrides = []): array
     {
-        $this->postJson('/api/register', [
+        return array_merge([
             'name' => 'Ahmed',
             'email' => 'ahmed@example.com',
             'password' => 'secret-pass-123',
             'password_confirmation' => 'secret-pass-123',
             'phone_number' => '01012345678',
             'address' => 'القاهرة',
-        ])->assertCreated()->assertJsonMissingPath('token');
+            'accept_terms' => true,
+            'accept_cancellation_policy' => true,
+            'terms_version' => $this->termsVersionNumber,
+            'cancellation_policy_version' => $this->cancellationVersionNumber,
+        ], $overrides);
+    }
 
-        $this->assertSame('customer', User::where('email', 'ahmed@example.com')->value('role'));
+    public function test_register_creates_a_logged_in_customer(): void
+    {
+        $this->postJson('/api/register', $this->registrationPayload())
+            ->assertCreated()
+            ->assertJsonMissingPath('token')
+            ->assertJsonPath('user.terms_accepted_version_id', $this->termsVersionId)
+            ->assertJsonPath('user.cancellation_policy_accepted_version_id', $this->cancellationVersionId);
+
+        $user = User::where('email', 'ahmed@example.com')->firstOrFail();
+        $this->assertSame('customer', $user->role);
+        $this->assertSame($this->termsVersionId, $user->terms_accepted_version_id);
+        $this->assertNotNull($user->terms_accepted_at);
+        $this->assertSame($this->cancellationVersionId, $user->cancellation_policy_accepted_version_id);
+        $this->assertNotNull($user->cancellation_policy_accepted_at);
         $this->assertAuthenticated();
+    }
+
+    public function test_register_requires_both_policy_acceptances(): void
+    {
+        $this->postJson('/api/register', $this->registrationPayload([
+            'accept_terms' => false,
+            'accept_cancellation_policy' => false,
+        ]))->assertJsonValidationErrors(['accept_terms', 'accept_cancellation_policy']);
+
+        $this->assertDatabaseMissing('users', ['email' => 'ahmed@example.com']);
+    }
+
+    public function test_register_rejects_outdated_policy_versions(): void
+    {
+        $this->postJson('/api/register', $this->registrationPayload([
+            'terms_version' => $this->termsVersionNumber + 1,
+        ]))
+            ->assertStatus(409)
+            ->assertJsonPath('message', 'The policies have changed. Please review and accept the latest versions.');
+
+        $this->assertDatabaseMissing('users', ['email' => 'ahmed@example.com']);
     }
 
     public function test_register_cannot_choose_a_role(): void
     {
-        $this->postJson('/api/register', [
+        $this->postJson('/api/register', $this->registrationPayload([
             'name' => 'Sneaky',
             'email' => 'sneaky@example.com',
-            'password' => 'secret-pass-123',
-            'password_confirmation' => 'secret-pass-123',
-            'phone_number' => '01012345678',
-            'address' => 'القاهرة',
             'role' => 'super_admin',
-        ])->assertCreated();
+        ]))->assertCreated();
 
         $this->assertSame('customer', User::where('email', 'sneaky@example.com')->value('role'));
     }
@@ -54,14 +110,8 @@ class AuthTest extends TestCase
     {
         User::factory()->create(['phone_number' => '01012345678']);
 
-        $this->postJson('/api/register', [
-            'name' => 'Ahmed',
-            'email' => 'ahmed@example.com',
-            'password' => 'secret-pass-123',
-            'password_confirmation' => 'secret-pass-123',
-            'phone_number' => '01012345678',
-            'address' => 'القاهرة',
-        ])->assertJsonValidationErrors('phone_number');
+        $this->postJson('/api/register', $this->registrationPayload())
+            ->assertJsonValidationErrors('phone_number');
     }
 
     public function test_login_and_logout(): void

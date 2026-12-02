@@ -4,7 +4,7 @@ Current frontend handoff and API gaps for the store. See the status sections bel
 
 ## Handoff: changes since the latest GitHub baseline
 
-Compared with `origin/api-2.0` (`10cbbd5`, 2026-11-09). The local backend branch is based on that commit and now includes the following additions for the frontend.
+Compared with `origin/api-2.0` (`6f25ef6`, 2026-12-02). The backend work in this handoff also adds versioned legal documents and records customer consent.
 
 ### Backend changes available now
 
@@ -14,6 +14,10 @@ Compared with `origin/api-2.0` (`10cbbd5`, 2026-11-09). The local backend branch
 - **Payment instructions/config:** public `GET /api/site-content` returns payment destination and recipient fields: `instapay_destination`, `instapay_recipient_name`, `vodafone_cash_number`, `vodafone_cash_recipient_name`, and `payment_instructions`.
 - **Dynamic brand and hero content:** the same public endpoint returns `settings.brand_name`, `settings.logo_url`, and `hero` fields (`badge_text`, `title`, `subtitle`, `cta_label`, `cta_href`, `image_url`, `show_starting_price`, `is_active`). Super admins edit settings at `POST /api/admin/site-settings` and hero content at `POST /api/admin/hero`.
 - **Order payment safeguards:** customers cannot cancel after submitting payment or after it is paid; admins cannot cancel submitted/paid orders without resolving/refunding, and cannot move an unpaid order to processing.
+- **Versioned legal documents:** public `GET /api/legal-documents/{slug}` returns the latest published policy as `{ data: { slug, title, version, content, published_at } }`. Available slugs are `terms`, `cancellation-refunds`, and `privacy`. Unpublished policies return 404.
+- **Registration consent:** `POST /api/register` requires `accept_terms` and `accept_cancellation_policy` (both accepted) plus `terms_version` and `cancellation_policy_version` (the version numbers shown to the customer). The API compares both against the latest published versions, returns 409 if either changed, and stores the accepted version IDs and timestamps on the user; those values are returned in `user` responses.
+- **Checkout consent:** `POST /api/orders` requires `accept_cancellation_policy` and `cancellation_policy_version`. The API checks the submitted version against the latest published cancellation policy, returns 409 if stale, and stores the accepted version ID and timestamp on the order.
+- **Legal document administration:** super admins can list/show documents with `GET /api/admin/legal-documents` and `GET /api/admin/legal-documents/{id}`, create a draft with `POST /api/admin/legal-documents/{id}/versions` (`content` required, max 50,000 characters), edit an unpublished draft with `PATCH /api/admin/legal-document-versions/{version}`, and publish it with `POST /api/admin/legal-document-versions/{version}/publish`. Published versions are immutable.
 
 ### Frontend work requested
 
@@ -24,9 +28,12 @@ Compared with `origin/api-2.0` (`10cbbd5`, 2026-11-09). The local backend branch
 - [ ] Collect order notes and send them as `notes` in `POST /api/orders`.
 - [ ] In order views, display the phone number and label the saved `address` as “العنوان” rather than “التوصيل”. Display the chosen payment method and payment status where relevant.
 - [ ] Load the logo and hero content dynamically from `/api/site-content` instead of using static assets/text.
+- [ ] Add Terms and Cancellation Policy links to customer registration. Load each document from `/api/legal-documents/{slug}`, show its returned content/version, require both checkboxes, and send the matching acceptance booleans and version numbers to `POST /api/register`.
+- [ ] Add the Cancellation & Refund Policy link and required checkbox to checkout. Send `accept_cancellation_policy: true` and the version number actually shown to the customer with `POST /api/orders`. If the API returns 409, reload and display the latest policy so the customer can review it again.
+- [ ] Add public links/pages for Terms, Cancellation & Refund Policy, and Privacy Policy using the public legal-document endpoint.
 - [ ] Fix responsive layouts across the store, especially Products, checkout, and order pages.
 
-The last recorded API test run reported **80 passed (316 assertions)**, before the payment-verifier visibility test was added. Rerun the API suite to verify the follow-up changes; this does not verify the frontend checklist.
+Legal acceptance and document API feature tests are included. Run `php artisan test tests/Feature/Api` from `server/` after pulling this handoff; the latest shared run had 88 passing and one failing assertion because the test compared a version number with a stored version-row ID. The assertion has since been corrected, but rerun to confirm. Frontend checklist items remain to be implemented and verified.
 
 | Endpoint | Field / feature | Screen | Store workaround |
 |---|---|---|---|

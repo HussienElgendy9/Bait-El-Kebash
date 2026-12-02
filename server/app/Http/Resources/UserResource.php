@@ -26,6 +26,10 @@ class UserResource extends JsonResource
             'orders' => OrderResource::collection(
                 $this->whenLoaded('orders')
             ),
+            'terms_accepted_version_id' => $this->terms_accepted_version_id,
+            'terms_accepted_at' => $this->terms_accepted_at,
+            'cancellation_policy_accepted_version_id' => $this->cancellation_policy_accepted_version_id,
+            'cancellation_policy_accepted_at' => $this->cancellation_policy_accepted_at,
         ];
     }
 }
