@@ -23,6 +23,10 @@ class OrderResource extends JsonResource
             'order_items' => OrderItemResource::collection(
                 $this->whenLoaded('orderItems')
             ),
+            'payment_method' => $this->payment_method,
+            'payment_status' => $this->payment_status,
+            'payment_reference' => $this->payment_reference,
+            'payment_submitted_at' => $this->payment_submitted_at,
         ];
     }
 }

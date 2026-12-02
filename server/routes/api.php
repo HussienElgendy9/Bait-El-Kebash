@@ -11,10 +11,13 @@ use App\Http\Controllers\Api\Admin\OrderController as AdminOrderController;
 use App\Http\Controllers\Api\Admin\CustomerController;
 use App\Http\Controllers\Api\Admin\AdminUserController;
 use App\Http\Controllers\Api\Admin\UserRoleController;
+use App\Http\Controllers\Api\Admin\SiteContentController;
 use Illuminate\Support\Facades\Route;
 
 Route::post('/register', [AuthController::class, 'register'])->middleware('throttle:6,1');
 Route::post('/login', [AuthController::class, 'login'])->middleware('throttle:6,1');
+
+Route::get('/site-content', [SiteContentController::class, 'show']);
 
 Route::get('/products', [ProductController::class, 'index']);
 Route::get('/products/{product}', [ProductController::class, 'show']);
@@ -34,6 +37,7 @@ Route::middleware('auth:sanctum')->group(function () {
     Route::post('/orders', [OrderController::class, 'store']);
     Route::get('/orders/{order}', [OrderController::class, 'show']);
     Route::post('/orders/{order}/cancel', [OrderController::class, 'cancel']);
+    Route::post('/orders/{order}/payment-reference', [OrderController::class, 'submitPaymentReference']);
 });
 
 
@@ -57,7 +61,7 @@ Route::middleware(['auth:sanctum', 'admin'])
             Route::get('/orders', [AdminOrderController::class, 'index']);
             Route::get('/orders/{order}', [AdminOrderController::class, 'show']);
             Route::patch('/orders/{order}', [AdminOrderController::class, 'update']);
-            
+            Route::patch('/orders/{order}/payment', [AdminOrderController::class, 'reviewPayment']);
 
             Route::get('/customers', [CustomerController::class, 'index']);
             Route::get('/customers/{customer}', [CustomerController::class, 'show']);
@@ -67,5 +71,8 @@ Route::middleware(['auth:sanctum', 'admin'])
             
             Route::middleware('super_admin')->group(function () {
                 Route::patch('/users/{user}/role', [UserRoleController::class, 'updateRole']);
+                
+                Route::post('/site-settings', [SiteContentController::class, 'updateSettings']);
+                Route::post('/hero', [SiteContentController::class, 'updateHero']);
             });
         });

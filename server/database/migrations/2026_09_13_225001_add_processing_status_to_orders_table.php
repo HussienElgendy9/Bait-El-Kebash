@@ -27,10 +27,14 @@ return new class extends Migration
      */
     public function down(): void
     {
-        // DB::table('orders')->where('status', 'processing')->update(['status' => 'pending']);
+        DB::table('orders')
+            ->where('status', 'processing')
+            ->update(['status' => 'pending']);
 
-        // Schema::table('orders', function (Blueprint $table) {
-        //     $table->enum('status', ['pending', 'cancelled', 'completed'])->change();
-        // });
+        Schema::table('orders', function (Blueprint $table) {
+            $table->enum('status', ['pending', 'cancelled', 'completed'])
+                ->default('pending')
+                ->change();
+        });
     }
 };

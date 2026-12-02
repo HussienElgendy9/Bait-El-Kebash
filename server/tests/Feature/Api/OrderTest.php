@@ -26,9 +26,12 @@ class OrderTest extends TestCase
         ]);
     }
 
-    private function placeOrder(array $items)
+    private function placeOrder(array $items, string $paymentMethod = 'instapay')
     {
-        return $this->postJson('/api/orders', ['items' => $items]);
+        return $this->postJson('/api/orders', [
+            'items' => $items,
+            'payment_method' => $paymentMethod,
+        ]);
     }
 
     public function test_order_uses_server_prices_and_snapshots_the_address(): void
@@ -47,6 +50,8 @@ class OrderTest extends TestCase
         $this->assertEquals(2500, $response->json('order.total'));
         $this->assertSame($customer->address, $response->json('order.address'));
         $this->assertSame('pending', $response->json('order.status'));
+        $this->assertSame('instapay', $response->json('order.payment_method'));
+        $this->assertSame('unpaid', $response->json('order.payment_status'));
         Notification::assertSentTo($admin, NewOrderNotification::class);
 
         // Later profile and price changes must not rewrite the order.
@@ -73,6 +78,42 @@ class OrderTest extends TestCase
         ])->assertJsonValidationErrors('items.0.product_id');
 
         $this->assertSame(0, Order::count());
+    }
+
+    public function test_order_requires_a_supported_payment_method(): void
+    {
+        Sanctum::actingAs(User::factory()->create());
+        $items = [['product_id' => $this->product()->id, 'quantity' => 1]];
+
+        $this->postJson('/api/orders', ['items' => $items])
+            ->assertJsonValidationErrors('payment_method');
+
+        $this->placeOrder($items, 'cash_on_delivery')
+            ->assertJsonValidationErrors('payment_method');
+
+        $this->assertSame(0, Order::count());
+    }
+
+    public function test_customer_cannot_set_payment_status_or_reference_during_checkout(): void
+    {
+        Sanctum::actingAs(User::factory()->create());
+        $product = $this->product();
+
+        $response = $this->postJson('/api/orders', [
+            'items' => [['product_id' => $product->id, 'quantity' => 1]],
+            'payment_method' => 'instapay',
+            'payment_status' => 'paid',
+            'payment_reference' => 'FORGED-REFERENCE',
+        ])
+            ->assertCreated()
+            ->assertJsonPath('order.payment_status', 'unpaid')
+            ->assertJsonPath('order.payment_reference', null);
+
+        $this->assertDatabaseHas('orders', [
+            'id' => $response->json('order.id'),
+            'payment_status' => 'unpaid',
+            'payment_reference' => null,
+        ]);
     }
 
     public function test_order_accepts_50_items_but_not_51(): void
@@ -115,5 +156,51 @@ class OrderTest extends TestCase
             ->assertJsonPath('order.status', 'cancelled');
 
         $this->postJson("/api/orders/{$orderId}/cancel")->assertStatus(422);
+    }
+
+    public function test_customer_cannot_cancel_an_order_after_payment_submission_or_payment(): void
+    {
+        $customer = User::factory()->create();
+        Sanctum::actingAs($customer);
+
+        foreach (['submitted', 'paid'] as $paymentStatus) {
+            $order = Order::create([
+                'user_id' => $customer->id,
+                'status' => 'pending',
+                'total_price' => 1000,
+                'phone_number' => '01012345678',
+                'address' => 'القاهرة',
+                'payment_method' => 'instapay',
+                'payment_status' => $paymentStatus,
+                'payment_reference' => $paymentStatus === 'submitted' ? 'TX-' . $paymentStatus : 'TX-paid',
+            ]);
+
+            $this->postJson("/api/orders/{$order->id}/cancel")
+                ->assertUnprocessable();
+
+            $this->assertSame('pending', $order->fresh()->status);
+        }
+    }
+
+    public function test_customer_can_cancel_an_order_after_payment_is_rejected(): void
+    {
+        $customer = User::factory()->create();
+        Sanctum::actingAs($customer);
+        $order = Order::create([
+            'user_id' => $customer->id,
+            'status' => 'pending',
+            'total_price' => 1000,
+            'phone_number' => '01012345678',
+            'address' => 'القاهرة',
+            'payment_method' => 'instapay',
+            'payment_status' => 'rejected',
+            'payment_reference' => 'TX-REJECTED',
+        ]);
+
+        $this->postJson("/api/orders/{$order->id}/cancel")
+            ->assertOk()
+            ->assertJsonPath('order.status', 'cancelled');
+
+        $this->assertSame('rejected', $order->fresh()->payment_status);
     }
 }

@@ -67,8 +67,6 @@ class DashboardController extends Controller
         //         ->whereYear('created_at', $date->year)
         //         ->whereMonth('created_at', $date->month)
         //         ->sum('total_price');
-
-
         // }
 
         $categoriesData = Category::withCount('products')

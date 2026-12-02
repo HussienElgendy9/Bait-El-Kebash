@@ -13,6 +13,13 @@ class Order extends Model
         'total_price',
         'phone_number',
         'address',
+        'notes',
+        'payment_method',
+        'payment_status',
+        'payment_reference',
+        'payment_submitted_at',
+        'payment_verified_at',
+        'payment_verified_by',
     ];
     public function orderItems(){
         return $this->hasMany(OrderItem::class);

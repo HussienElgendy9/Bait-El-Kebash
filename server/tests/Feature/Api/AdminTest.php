@@ -33,6 +33,8 @@ class AdminTest extends TestCase
             'status' => 'pending',
             'address' => 'القاهرة',
             'phone_number' => '01000000000',
+            'payment_method' => 'instapay',
+            'payment_status' => 'paid',
         ]);
         $order->orderItems()->create([
             'product_id' => $product->id,
@@ -108,6 +110,38 @@ class AdminTest extends TestCase
         $this->patchJson("/api/admin/orders/{$order->id}", ['status' => 'processing'])->assertOk();
         $this->patchJson("/api/admin/orders/{$order->id}", ['status' => 'completed'])->assertOk();
         $this->patchJson("/api/admin/orders/{$order->id}", ['status' => 'cancelled'])->assertStatus(422);
+    }
+
+    public function test_admin_cannot_cancel_an_order_with_submitted_or_paid_payment(): void
+    {
+        Sanctum::actingAs(User::factory()->admin()->create());
+
+        foreach (['submitted', 'paid'] as $paymentStatus) {
+            $order = $this->order($this->product());
+            $order->update([
+                'payment_status' => $paymentStatus,
+                'payment_reference' => 'TX-' . $paymentStatus,
+            ]);
+
+            $this->patchJson("/api/admin/orders/{$order->id}", ['status' => 'cancelled'])
+                ->assertUnprocessable()
+                ->assertJsonPath('message', 'Resolve the submitted payment or refund before canceling this order.');
+
+            $this->assertSame('pending', $order->fresh()->status);
+        }
+    }
+
+    public function test_admin_cannot_process_an_unpaid_order(): void
+    {
+        Sanctum::actingAs(User::factory()->admin()->create());
+        $order = $this->order($this->product());
+        $order->update(['payment_status' => 'unpaid']);
+
+        $this->patchJson("/api/admin/orders/{$order->id}", ['status' => 'processing'])
+            ->assertUnprocessable()
+            ->assertJsonPath('message', 'Payment must be verified before processing this order.');
+
+        $this->assertSame('pending', $order->fresh()->status);
     }
 
     public function test_admin_filters(): void
