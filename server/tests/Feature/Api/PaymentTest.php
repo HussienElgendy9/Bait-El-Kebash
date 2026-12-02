@@ -102,11 +102,14 @@ class PaymentTest extends TestCase
         ]);
         Sanctum::actingAs($admin);
 
-        $this->patchJson("/api/admin/orders/{$order->id}/payment", [
+        $response = $this->patchJson("/api/admin/orders/{$order->id}/payment", [
             'payment_status' => 'paid',
         ])
             ->assertOk()
-            ->assertJsonPath('data.payment_status', 'paid');
+            ->assertJsonPath('data.payment_status', 'paid')
+            ->assertJsonPath('data.payment_verified_by', $admin->id);
+
+        $this->assertNotNull($response->json('data.payment_verified_at'));
 
         $this->assertDatabaseHas('orders', [
             'id' => $order->id,
@@ -200,5 +203,23 @@ class PaymentTest extends TestCase
         ])->assertForbidden();
 
         $this->assertSame('submitted', $order->fresh()->payment_status);
+    }
+
+    public function test_customer_order_response_hides_payment_verifier_id(): void
+    {
+        $admin = User::factory()->admin()->create();
+        $customer = User::factory()->create();
+        $order = $this->order($customer, [
+            'payment_status' => 'paid',
+            'payment_verified_by' => $admin->id,
+            'payment_verified_at' => now(),
+        ]);
+        Sanctum::actingAs($customer);
+
+        $response = $this->getJson("/api/orders/{$order->id}")
+            ->assertOk()
+            ->assertJsonMissingPath('data.payment_verified_by');
+
+        $this->assertNotNull($response->json('data.payment_verified_at'));
     }
 }

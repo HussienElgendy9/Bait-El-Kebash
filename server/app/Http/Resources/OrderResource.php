@@ -23,10 +23,16 @@ class OrderResource extends JsonResource
             'order_items' => OrderItemResource::collection(
                 $this->whenLoaded('orderItems')
             ),
+            'notes' => $this->notes,
             'payment_method' => $this->payment_method,
             'payment_status' => $this->payment_status,
             'payment_reference' => $this->payment_reference,
             'payment_submitted_at' => $this->payment_submitted_at,
+            'payment_verified_by' => $this->when(
+                in_array($request->user()?->role, ['admin', 'super_admin'], true),
+                $this->payment_verified_by,
+            ),
+            'payment_verified_at' => $this->payment_verified_at,
         ];
     }
 }

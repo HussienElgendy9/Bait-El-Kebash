@@ -9,7 +9,7 @@ Compared with `origin/api-2.0` (`10cbbd5`, 2026-11-09). The local backend branch
 ### Backend changes available now
 
 - **Order contact and totals:** orders store `phone_number`, `address`, and `total_price`; `OrderResource` returns `phone_number`, `address`, and `total`. The customer phone is copied from the profile, and checkout may provide an address override. Item prices and line totals come from the server.
-- **Order notes:** `POST /api/orders` accepts optional `notes` (up to 1000 characters), and the database has a nullable `orders.notes` column. `OrderResource` does not currently return `notes`, so it can be submitted and stored but is not yet available on order detail/admin responses.
+- **Order notes:** `POST /api/orders` accepts optional `notes` (up to 1000 characters), the database has a nullable `orders.notes` column, and `OrderResource` returns the notes on order responses.
 - **Manual payment:** `POST /api/orders` now requires `payment_method`, either `instapay` or `vodafone_cash`. New orders start as `unpaid`. Customers submit a text transfer reference to `POST /api/orders/{id}/payment-reference`; admins review it with `PATCH /api/admin/orders/{id}/payment` and `payment_status: paid|rejected`. Processing requires paid status. COD is not a supported method.
 - **Payment instructions/config:** public `GET /api/site-content` returns payment destination and recipient fields: `instapay_destination`, `instapay_recipient_name`, `vodafone_cash_number`, `vodafone_cash_recipient_name`, and `payment_instructions`.
 - **Dynamic brand and hero content:** the same public endpoint returns `settings.brand_name`, `settings.logo_url`, and `hero` fields (`badge_text`, `title`, `subtitle`, `cta_label`, `cta_href`, `image_url`, `show_starting_price`, `is_active`). Super admins edit settings at `POST /api/admin/site-settings` and hero content at `POST /api/admin/hero`.
@@ -26,11 +26,7 @@ Compared with `origin/api-2.0` (`10cbbd5`, 2026-11-09). The local backend branch
 - [ ] Load the logo and hero content dynamically from `/api/site-content` instead of using static assets/text.
 - [ ] Fix responsive layouts across the store, especially Products, checkout, and order pages.
 
-### Backend contract still needed for the requested UI
-
-- **Notes on order views:** notes are persisted but omitted from `OrderResource`; expose them there before expecting them to appear in customer or admin order details.
-
-The current API test run reported **80 passed (316 assertions)**. This verifies the backend behaviors listed above, not the frontend checklist.
+The last recorded API test run reported **80 passed (316 assertions)**, before the payment-verifier visibility test was added. Rerun the API suite to verify the follow-up changes; this does not verify the frontend checklist.
 
 | Endpoint | Field / feature | Screen | Store workaround |
 |---|---|---|---|
@@ -41,7 +37,7 @@ The current API test run reported **80 passed (316 assertions)**. This verifies 
 | `ProductResource` | `images[]` | Product gallery | Carousel falls back to the single `image` |
 | `POST /orders` | `cut` | Checkout | Remove the cut-preference UI; it is not part of the requested order flow |
 | `POST /orders` | `notes` | Checkout | Backend accepts and stores it; frontend should include it in the request |
-| `OrderResource` | `notes` | Orders, Order detail | Notes are stored but not returned |
+| `OrderResource` | `notes` | Orders, Order detail | Returned to the customer who owns the order and to admins |
 | `POST /auth/otp/send`, `POST /auth/otp/verify` | Phone + OTP login | Auth | Email/password `POST /login` + `POST /register` in a Card with Tabs |
 
 ## Notes
